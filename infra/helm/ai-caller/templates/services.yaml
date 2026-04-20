@@ -1,0 +1,275 @@
+---
+# Scheduler
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-scheduler
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+  ports:
+    - port: 8001
+      targetPort: http
+      name: http
+---
+# Dispatcher
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-dispatcher
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dispatcher
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: dispatcher
+  ports:
+    - port: 8002
+      targetPort: http
+      name: http
+---
+# Conversation State
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-conversation-state
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: conversation-state
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: conversation-state
+  ports:
+    - port: 8003
+      targetPort: http
+      name: http
+---
+# Traffic Controller
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-traffic-controller
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: traffic-controller
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: traffic-controller
+  ports:
+    - port: 8004
+      targetPort: http
+      name: http
+---
+# Admission Controller
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-admission-controller
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: admission-controller
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: admission-controller
+  ports:
+    - port: 8005
+      targetPort: http
+      name: http
+---
+# STT
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-stt
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: stt
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: stt
+  ports:
+    - port: 8006
+      targetPort: http
+      name: http
+---
+# Whisper STT
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisper-service
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: whisper-stt
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: whisper-stt
+  ports:
+    - port: 8000
+      targetPort: http
+      name: http
+---
+# Intent Detection
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-intent-detection
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: intent-detection
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: intent-detection
+  ports:
+    - port: 8007
+      targetPort: http
+      name: http
+---
+# RAG
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-service
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rag
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: rag
+  ports:
+    - port: 8008
+      targetPort: http
+      name: http
+---
+# LLM Orchestrator
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-llm-orchestrator
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: llm-orchestrator
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: llm-orchestrator
+  ports:
+    - port: 8009
+      targetPort: http
+      name: http
+---
+# vLLM
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-service
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+  ports:
+    - port: 8000
+      targetPort: http
+      name: http
+---
+# TTS
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-tts
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: tts
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: tts
+  ports:
+    - port: 8010
+      targetPort: http
+      name: http
+---
+# Coqui TTS
+apiVersion: v1
+kind: Service
+metadata:
+  name: coqui-tts
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coqui-tts
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: coqui-tts
+  ports:
+    - port: 5002
+      targetPort: http
+      name: http
+---
+# Audio Bridge — WebSocket + healthz on separate ports
+apiVersion: v1
+kind: Service
+metadata:
+  name: audio-bridge
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audio-bridge
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: audio-bridge
+  ports:
+    - port: 8084
+      targetPort: ws
+      name: ws
+    - port: 8085
+      targetPort: http
+      name: http
+---
+# FreeSWITCH — headless service for StatefulSet DNS
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-freeswitch-headless
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: freeswitch
+spec:
+  clusterIP: None
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: freeswitch
+  ports:
+    - port: 8021
+      name: esl
+---
+# FreeSWITCH — ESL access for Dispatcher pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: freeswitch
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: freeswitch
+spec:
+  selector:
+    {{- include "ai-caller.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: freeswitch
+  ports:
+    - port: 8021
+      targetPort: esl
+      name: esl

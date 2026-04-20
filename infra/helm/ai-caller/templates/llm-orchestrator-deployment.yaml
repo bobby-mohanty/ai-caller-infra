@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-llm-orchestrator
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: llm-orchestrator
+spec:
+  replicas: {{ .Values.llmOrchestrator.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: llm-orchestrator
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: llm-orchestrator
+    spec:
+      containers:
+        - name: llm-orchestrator
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.llmOrchestrator.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8009
+              name: http
+          env:
+            {{- include "ai-caller.commonEnv" . | nindent 12 }}
+            - name: CONVERSATION_STATE_URL
+              value: "http://{{ include "ai-caller.fullname" . }}-conversation-state:8003"
+            - name: RAG_SERVICE_URL
+              value: "http://{{ include "ai-caller.fullname" . }}-rag:8008"
+            - name: VLLM_BASE_URL
+              value: "http://{{ include "ai-caller.fullname" . }}-vllm:8000"
+            {{- range $k, $v := .Values.llmOrchestrator.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.llmOrchestrator.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15

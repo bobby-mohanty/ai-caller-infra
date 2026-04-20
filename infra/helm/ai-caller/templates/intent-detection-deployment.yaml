@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-intent-detection
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: intent-detection
+spec:
+  replicas: {{ .Values.intentDetection.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: intent-detection
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: intent-detection
+    spec:
+      {{- with .Values.intentDetection.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.intentDetection.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # Pre-download the NLI model into an emptyDir so pods start fast
+        - name: model-download
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.intentDetection.image) }}
+          command:
+            - python
+            - -c
+            - |
+              from transformers import pipeline
+              pipeline("zero-shot-classification",
+                       model="cross-encoder/nli-MiniLM2-L6-H768",
+                       cache_dir="/model-cache")
+              print("Model cached.")
+          volumeMounts:
+            - name: model-cache
+              mountPath: /model-cache
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
+            limits:
+              cpu: "2000m"
+              memory: "4Gi"
+      containers:
+        - name: intent-detection
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.intentDetection.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8007
+              name: http
+          env:
+            {{- include "ai-caller.commonEnv" . | nindent 12 }}
+            - name: TRANSFORMERS_CACHE
+              value: /model-cache
+          volumeMounts:
+            - name: model-cache
+              mountPath: /model-cache
+          resources:
+            {{- toYaml .Values.intentDetection.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+      volumes:
+        - name: model-cache
+          emptyDir:
+            sizeLimit: 2Gi

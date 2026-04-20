@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-rag
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rag
+spec:
+  replicas: {{ .Values.rag.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: rag
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: rag
+    spec:
+      initContainers:
+        - name: embedding-model-download
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.rag.image) }}
+          command:
+            - python
+            - -c
+            - |
+              from sentence_transformers import SentenceTransformer
+              SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2",
+                                  cache_folder="/model-cache")
+              print("Embedding model cached.")
+          volumeMounts:
+            - name: model-cache
+              mountPath: /model-cache
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+      containers:
+        - name: rag
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.rag.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8008
+              name: http
+          env:
+            {{- include "ai-caller.commonEnv" . | nindent 12 }}
+            - name: SENTENCE_TRANSFORMERS_HOME
+              value: /model-cache
+            {{- range $k, $v := .Values.rag.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: model-cache
+              mountPath: /model-cache
+          resources:
+            {{- toYaml .Values.rag.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+      volumes:
+        - name: model-cache
+          emptyDir:
+            sizeLimit: 1Gi

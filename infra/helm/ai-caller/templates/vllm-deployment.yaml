@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-vllm
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  replicas: {{ .Values.vllm.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: vllm
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: vllm
+    spec:
+      nodeSelector:
+        {{- toYaml .Values.vllm.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.vllm.tolerations | nindent 8 }}
+      containers:
+        - name: vllm
+          image: {{ .Values.vllm.image.repository }}:{{ .Values.vllm.image.tag }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command:
+            - python
+            - -m
+            - vllm.entrypoints.openai.api_server
+            - --model
+            - {{ .Values.vllm.env.MODEL | quote }}
+            - --max-model-len
+            - {{ .Values.vllm.env.MAX_MODEL_LEN | quote }}
+            - --tensor-parallel-size
+            - {{ .Values.vllm.env.TENSOR_PARALLEL_SIZE | quote }}
+            - --gpu-memory-utilization
+            - {{ .Values.vllm.env.GPU_MEMORY_UTILIZATION | quote }}
+            - --dtype
+            - auto
+          ports:
+            - containerPort: 8000
+              name: http
+          resources:
+            {{- toYaml .Values.vllm.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 90
+            periodSeconds: 10

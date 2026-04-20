@@ -1,0 +1,4 @@
+-r base.txt
+google-cloud-speech==2.27.0
+transformers==4.42.4
+torch==2.3.1

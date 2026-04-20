@@ -1,0 +1,299 @@
+# Local development stack — no cloud access required.
+# Uses Redpanda (Kafka-compatible, single binary), Redis, Postgres, Qdrant.
+#
+# Start: docker compose -f docker-compose.local.yml up -d
+# Stop:  docker compose -f docker-compose.local.yml down -v
+
+version: "3.9"
+
+x-common-env: &common-env
+  KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+  REDIS_URL: redis://redis:6379
+  QDRANT_URL: http://qdrant:6333
+  VAULT_ADDR: http://vault:8200
+  VAULT_ROLE_ID: local-role-id
+  VAULT_SECRET_ID: local-secret-id
+  DATABASE_URL: postgresql+asyncpg://aicaller:aicaller@postgres:5432/aicaller
+  WHISPER_BASE_URL: http://whisper-mock:8000
+  VLLM_BASE_URL: http://vllm-mock:8000
+  COQUI_TTS_URL: http://coqui-mock:5002
+  GEMINI_MODEL: gemini-1.5-flash
+  CONVERSATION_STATE_URL: http://conversation-state:8003
+  RAG_SERVICE_URL: http://rag-service:8008
+
+services:
+
+  # ── Message broker (Redpanda = lightweight Kafka) ─────────────────────────
+  redpanda:
+    image: redpandadata/redpanda:v24.1.7
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=2
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=0.0.0.0:9092
+      - --advertise-kafka-addr=redpanda:9092
+      - --pandaproxy-addr=0.0.0.0:8082
+      - --advertise-pandaproxy-addr=redpanda:8082
+    ports:
+      - "9092:9092"
+      - "8082:8082"
+      - "9644:9644"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Redpanda Console (Kafka UI)
+  redpanda-console:
+    image: redpandadata/console:v2.6.0
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  # ── Redis ─────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aicaller
+      POSTGRES_PASSWORD: aicaller
+      POSTGRES_DB: aicaller
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aicaller"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Qdrant ────────────────────────────────────────────────────────────────
+  qdrant:
+    image: qdrant/qdrant:v1.9.3
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:6333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── HashiCorp Vault (dev mode — NOT for production) ───────────────────────
+  vault:
+    image: hashicorp/vault:1.17
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: local-root-token
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    ports:
+      - "8200:8200"
+    command: vault server -dev
+
+  # ── Kafka topic initialiser (runs once then exits) ────────────────────────
+  topic-init:
+    image: redpandadata/redpanda:v24.1.7
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: /bin/bash
+    command: >
+      -c "
+      for topic in
+        call.schedule call.schedule.dlq
+        call.initiated call.failed
+        call.audio.stream.in call.audio.stream.out
+        call.transcription.partial call.transcription.final
+        call.intent
+        call.llm.request call.llm.response
+        call.tts.output
+        call.audit.log
+      ; do
+        rpk topic create $$topic --brokers redpanda:9092 --partitions 12 --replicas 1 2>/dev/null || true
+      done
+      echo 'Topics created.'
+      "
+    restart: "no"
+
+  # ── Python Services ───────────────────────────────────────────────────────
+  scheduler:
+    build:
+      context: .
+      dockerfile: services/scheduler/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8001"
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dispatcher:
+    build:
+      context: .
+      dockerfile: services/dispatcher/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8002"
+      ESL_HOST_FS_CLUSTER_LOCAL: freeswitch
+    ports:
+      - "8002:8002"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  conversation-state:
+    build:
+      context: .
+      dockerfile: services/conversation_state/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8003"
+    ports:
+      - "8003:8003"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  traffic-controller:
+    build:
+      context: .
+      dockerfile: services/traffic_controller/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8004"
+    ports:
+      - "8004:8004"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admission-controller:
+    build:
+      context: .
+      dockerfile: services/admission_controller/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8005"
+    ports:
+      - "8005:8005"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  stt:
+    build:
+      context: .
+      dockerfile: services/stt/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8006"
+      STT_WORKER_COUNT: "2"
+    ports:
+      - "8006:8006"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  intent-detection:
+    build:
+      context: .
+      dockerfile: services/intent_detection/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8007"
+    ports:
+      - "8007:8007"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  rag-service:
+    build:
+      context: .
+      dockerfile: services/rag/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8008"
+    ports:
+      - "8008:8008"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+
+  llm-orchestrator:
+    build:
+      context: .
+      dockerfile: services/llm_orchestrator/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8009"
+    ports:
+      - "8009:8009"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  tts:
+    build:
+      context: .
+      dockerfile: services/tts/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8010"
+      TTS_WORKER_COUNT: "2"
+    ports:
+      - "8010:8010"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+  audio-bridge:
+    build:
+      context: .
+      dockerfile: services/audio_bridge/Dockerfile
+    environment:
+      <<: *common-env
+      PORT: "8084"
+    ports:
+      - "8084:8084"
+    depends_on:
+      - redpanda
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  qdrant_data:

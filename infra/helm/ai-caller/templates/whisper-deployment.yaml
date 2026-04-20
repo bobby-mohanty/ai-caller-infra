@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-whisper
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: whisper-stt
+spec:
+  replicas: {{ .Values.whisper.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: whisper-stt
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: whisper-stt
+    spec:
+      nodeSelector:
+        {{- toYaml .Values.whisper.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.whisper.tolerations | nindent 8 }}
+      containers:
+        - name: whisper
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.whisper.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            {{- range $k, $v := .Values.whisper.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.whisper.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15

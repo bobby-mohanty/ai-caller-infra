@@ -1,0 +1,62 @@
+<!--
+  SIP profile for outbound AI calling campaigns.
+  Adjust gateway credentials and SIP trunk details per deployment.
+-->
+<profile name="outbound-campaign">
+  <aliases></aliases>
+
+  <gateways>
+    <gateway name="outbound-gw-1">
+      <!--
+        These values are injected at runtime by the K8s init container
+        which reads from HashiCorp Vault and writes to this file.
+        Do NOT commit real credentials here.
+      -->
+      <param name="username"           value="${SIP_GW1_USER}"/>
+      <param name="password"           value="${SIP_GW1_PASS}"/>
+      <param name="proxy"              value="${SIP_GW1_PROXY}"/>
+      <param name="register"           value="true"/>
+      <param name="caller-id-in-from"  value="false"/>
+      <param name="contact-params"     value="tport=udp"/>
+      <param name="ping"               value="25"/>
+      <param name="ping-max"           value="3"/>
+      <param name="max-calls"          value="2500"/>
+    </gateway>
+
+    <gateway name="outbound-gw-2">
+      <param name="username"           value="${SIP_GW2_USER}"/>
+      <param name="password"           value="${SIP_GW2_PASS}"/>
+      <param name="proxy"              value="${SIP_GW2_PROXY}"/>
+      <param name="register"           value="true"/>
+      <param name="max-calls"          value="2500"/>
+    </gateway>
+  </gateways>
+
+  <settings>
+    <param name="context"                   value="campaign-outbound"/>
+    <param name="rtp-ip"                    value="$${local_ip_v4}"/>
+    <param name="sip-ip"                    value="$${local_ip_v4}"/>
+    <param name="sip-port"                  value="5080"/>
+    <param name="nonce-ttl"                 value="60"/>
+    <param name="auth-calls"                value="false"/>
+    <param name="inbound-codec-prefs"       value="OPUS,G722,PCMU,PCMA"/>
+    <param name="outbound-codec-prefs"      value="PCMU,PCMA"/>
+    <param name="rtp-timer-name"            value="soft"/>
+    <param name="rtp-autoflush-during-bridge" value="true"/>
+    <param name="rtp-timeout-sec"           value="300"/>
+    <param name="rtp-hold-timeout-sec"      value="1800"/>
+    <param name="codec-negotiation"         value="generous"/>
+    <param name="manage-presence"           value="false"/>
+    <param name="sip-capture"              value="no"/>
+    <param name="log-auth-failures"        value="true"/>
+    <param name="forward-unsolicited-mwi-notify" value="false"/>
+    <param name="challenge-realm"          value="auto_from"/>
+    <param name="disable-register"         value="false"/>
+    <param name="tls"                      value="false"/>
+    <!--
+      Enable TLS in production:
+      <param name="tls"                    value="true"/>
+      <param name="tls-cert-dir"           value="/usr/local/freeswitch/certs"/>
+    -->
+  </settings>
+</profile>

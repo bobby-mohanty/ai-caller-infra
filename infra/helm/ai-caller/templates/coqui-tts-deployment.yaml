@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-coqui-tts
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coqui-tts
+spec:
+  replicas: {{ .Values.coquiTts.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: coqui-tts
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: coqui-tts
+    spec:
+      nodeSelector:
+        {{- toYaml .Values.coquiTts.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.coquiTts.tolerations | nindent 8 }}
+      containers:
+        - name: coqui-tts
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.coquiTts.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: 5002
+              name: http
+          resources:
+            {{- toYaml .Values.coquiTts.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15

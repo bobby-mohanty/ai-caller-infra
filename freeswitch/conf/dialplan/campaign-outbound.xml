@@ -1,0 +1,62 @@
+<!--
+  Outbound campaign dialplan.
+
+  When FreeSWITCH originates a call (via ESL from the Dispatcher), the call leg
+  enters this dialplan extension.
+
+  The audio fork (mod_audio_fork) sends raw RTP audio to the Python WebSocket
+  audio bridge service, which writes it to Kafka (call.audio.stream.in).
+  Synthesised audio (call.audio.stream.out) is played back by the bridge via
+  FreeSWITCH's uuid_broadcast / uuid_audio_fwd.
+-->
+<include>
+  <context name="campaign-outbound">
+
+    <!-- ── Outbound call leg: AI audio pipeline ────────────────────────── -->
+    <extension name="ai-outbound-call" continue="false">
+      <condition field="destination_number" expression="^(\+?1?\d{10,15})$">
+
+        <!-- Answer and set channel variables -->
+        <action application="set"          data="hangup_after_bridge=true"/>
+        <action application="set"          data="media_bug_answer_req=true"/>
+        <action application="set"          data="RECORD_STEREO=false"/>
+
+        <!-- Short post-answer silence to let the far end settle -->
+        <action application="sleep"        data="500"/>
+
+        <!--
+          mod_audio_fork: streams inbound audio to our WebSocket bridge.
+          The bridge URL is injected per-call by the ESL originate command
+          via the ai_cluster_ws channel variable.
+        -->
+        <action application="audio_fork"
+                data="${ai_cluster_ws} mono 8000 ${ai_call_session_id}"/>
+
+        <!--
+          Hold the call open until the AI pipeline sends a HANGUP command
+          via ESL (when intent is YES/NO/CALLBACK and conversation is done).
+        -->
+        <action application="park"/>
+      </condition>
+    </extension>
+
+    <!-- ── DID inbound passthrough (for callback scenarios) ───────────── -->
+    <extension name="inbound-callback">
+      <condition field="destination_number" expression="^(8[0-9]{3})$">
+        <action application="answer"/>
+        <action application="sleep"   data="500"/>
+        <action application="audio_fork"
+                data="${ai_cluster_ws} mono 8000 ${ai_call_session_id}"/>
+        <action application="park"/>
+      </condition>
+    </extension>
+
+    <!-- ── Catch-all: reject unknown destinations ──────────────────────── -->
+    <extension name="reject-unknown">
+      <condition field="destination_number" expression=".*">
+        <action application="respond" data="603"/>
+      </condition>
+    </extension>
+
+  </context>
+</include>

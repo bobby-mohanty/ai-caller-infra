@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "ai-caller.fullname" . }}-freeswitch
+  labels:
+    {{- include "ai-caller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: freeswitch
+spec:
+  serviceName: "{{ include "ai-caller.fullname" . }}-freeswitch-headless"
+  replicas: {{ .Values.freeswitch.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ai-caller.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: freeswitch
+  # One pod per node — FreeSWITCH binds hostNetwork for RTP
+  podManagementPolicy: Parallel
+  template:
+    metadata:
+      labels:
+        {{- include "ai-caller.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: freeswitch
+    spec:
+      # hostNetwork: true gives FreeSWITCH direct access to the NIC for RTP
+      hostNetwork: {{ .Values.freeswitch.hostNetwork }}
+      dnsPolicy: ClusterFirstWithHostNet
+      # One FreeSWITCH per physical node
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/component
+                    operator: In
+                    values: ["freeswitch"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Inject ESL password and SIP credentials from K8s secrets into config
+        - name: config-inject
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              sed -i "s/\${ESL_PASSWORD}/${ESL_PASSWORD}/g" \
+                /usr/local/freeswitch/conf/autoload_configs/event_socket.conf.xml
+              sed -i "s/\${SIP_GW1_USER}/${SIP_GW1_USER}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+              sed -i "s/\${SIP_GW1_PASS}/${SIP_GW1_PASS}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+              sed -i "s/\${SIP_GW1_PROXY}/${SIP_GW1_PROXY}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+              sed -i "s/\${SIP_GW2_USER}/${SIP_GW2_USER}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+              sed -i "s/\${SIP_GW2_PASS}/${SIP_GW2_PASS}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+              sed -i "s/\${SIP_GW2_PROXY}/${SIP_GW2_PROXY}/g" \
+                /usr/local/freeswitch/conf/sip_profiles/outbound-campaign.xml
+          envFrom:
+            - secretRef:
+                name: freeswitch-secrets
+          volumeMounts:
+            - name: fs-conf
+              mountPath: /usr/local/freeswitch/conf
+      containers:
+        - name: freeswitch
+          image: {{ include "ai-caller.image" (dict "global" .Values.global "image" .Values.freeswitch.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ .Values.freeswitch.sipPort }}
+              protocol: UDP
+              name: sip-udp
+            - containerPort: {{ .Values.freeswitch.sipPort }}
+              protocol: TCP
+              name: sip-tcp
+            - containerPort: {{ .Values.freeswitch.eslPort }}
+              protocol: TCP
+              name: esl
+          volumeMounts:
+            - name: fs-conf
+              mountPath: /usr/local/freeswitch/conf
+            - name: fs-log
+              mountPath: /usr/local/freeswitch/log
+          resources:
+            {{- toYaml .Values.freeswitch.resources | nindent 12 }}
+          livenessProbe:
+            tcpSocket:
+              port: esl
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: esl
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: fs-conf
+          emptyDir: {}
+        - name: fs-log
+          emptyDir: {}

@@ -1,0 +1,15 @@
+<!--
+  Event Socket (ESL) configuration — listens on port 8021.
+  The Dispatcher service connects here to originate calls.
+  In production, bind to the pod's cluster IP, not 0.0.0.0.
+-->
+<configuration name="event_socket.conf" description="Socket Client">
+  <settings>
+    <param name="nat-map"   value="false"/>
+    <param name="listen-ip" value="0.0.0.0"/>
+    <param name="listen-port" value="8021"/>
+    <!-- Password injected at runtime via K8s secret / init container -->
+    <param name="password"  value="${ESL_PASSWORD}"/>
+    <param name="apply-inbound-acl" value="lan"/>
+  </settings>
+</configuration>

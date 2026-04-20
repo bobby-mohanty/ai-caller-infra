@@ -1,0 +1,130 @@
+# KEDA ScaledObject manifests — auto-scale Python workers based on Kafka consumer lag.
+# All services target their respective consumer group lag on the source topic.
+# Install KEDA: https://keda.sh/docs/2.14/deploy/
+
+---
+# STT Service — scales on call.audio.stream.in lag
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: stt-scaledobject
+  namespace: ai-caller
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-caller-stt
+  pollingInterval: 10
+  cooldownPeriod: 60
+  minReplicaCount: 4
+  maxReplicaCount: 50
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: stt-group
+        topic: call.audio.stream.in
+        lagThreshold: "200"
+        offsetResetPolicy: earliest
+
+---
+# Intent Detection — scales on call.transcription.final lag
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: intent-detection-scaledobject
+  namespace: ai-caller
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-caller-intent-detection
+  pollingInterval: 10
+  cooldownPeriod: 60
+  minReplicaCount: 2
+  maxReplicaCount: 20
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: intent-group
+        topic: call.transcription.final
+        lagThreshold: "100"
+
+---
+# LLM Orchestrator — scales on call.intent and call.llm.request lag
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-orchestrator-scaledobject
+  namespace: ai-caller
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-caller-llm-orchestrator
+  pollingInterval: 10
+  cooldownPeriod: 120
+  minReplicaCount: 2
+  maxReplicaCount: 20
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: llm-orchestrator-group
+        topic: call.intent
+        lagThreshold: "50"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: llm-orchestrator-group
+        topic: call.llm.request
+        lagThreshold: "50"
+
+---
+# TTS Service — scales on call.tts.output lag
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: tts-scaledobject
+  namespace: ai-caller
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-caller-tts
+  pollingInterval: 10
+  cooldownPeriod: 60
+  minReplicaCount: 4
+  maxReplicaCount: 40
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: tts-group
+        topic: call.tts.output
+        lagThreshold: "100"
+
+---
+# Dispatcher — scales on call.schedule lag
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: dispatcher-scaledobject
+  namespace: ai-caller
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-caller-dispatcher
+  pollingInterval: 15
+  cooldownPeriod: 60
+  minReplicaCount: 2
+  maxReplicaCount: 16
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-broker:9092
+        consumerGroup: dispatcher-group
+        topic: call.schedule
+        lagThreshold: "500"

@@ -1,0 +1,14 @@
+apiVersion: v2
+name: ai-caller
+description: Production AI voice calling platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - ai
+  - voice
+  - calling
+  - freeswitch
+home: https://github.com/your-org/ai-caller-infra
+maintainers:
+  - name: platform-team

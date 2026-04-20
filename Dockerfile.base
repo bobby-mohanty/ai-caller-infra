@@ -1,0 +1,15 @@
+# Shared base image — Python 3.12 with common dependencies.
+# Each service Dockerfile FROMs this via build arg.
+FROM python:3.12-slim-bookworm AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONFAULTHANDLER=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libssl-dev ca-certificates tini \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
