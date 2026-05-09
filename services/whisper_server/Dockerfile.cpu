@@ -1,0 +1,47 @@
+# CPU-only Whisper STT server for local/Minikube use.
+# Uses faster-whisper with int8 quantization — no CUDA required.
+FROM python:3.12-slim-bookworm AS builder
+
+ENV PIP_NO_CACHE_DIR=1
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements/whisper_server.txt ./requirements/
+RUN pip install --prefix=/install -r requirements/whisper_server.txt
+
+# Pre-download model at build time so pods start instantly.
+# Default is "tiny" for CPU — override with --build-arg WHISPER_MODEL_SIZE=base
+ARG WHISPER_MODEL_SIZE=tiny
+RUN PYTHONPATH=/install/lib/python3.12/site-packages \
+    python -c "from faster_whisper import WhisperModel; WhisperModel('${WHISPER_MODEL_SIZE}', device='cpu', compute_type='int8')"
+
+FROM python:3.12-slim-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONFAULTHANDLER=1 \
+    MODEL_SIZE=tiny \
+    DEVICE=cpu \
+    COMPUTE_TYPE=int8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libsndfile1 libgomp1 tini ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /install /usr/local
+# Copy pre-downloaded model cache
+COPY --from=builder /root/.cache /root/.cache
+
+WORKDIR /app
+COPY shared/ ./shared/
+COPY services/whisper_server/ ./services/whisper_server/
+
+RUN groupadd -r appuser && useradd -r -g appuser -d /root appuser
+USER appuser
+
+EXPOSE 8000
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "-m", "services.whisper_server.main"]

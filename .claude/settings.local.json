@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod +x \"/c/Users/bobby/Desktop/New folder/AI-Caller-Infra/deploy-minikube.sh\")"
+    ]
+  }
+}

@@ -1,0 +1,163 @@
+# Minikube overrides — local testing only, no external APIs.
+# All inference is local: Whisper (CPU/tiny), Coqui TTS (CPU), Ollama/tinyllama (LLM).
+# Google STT, Google TTS, and Gemini are NOT used.
+# Apply with: helm install ai-caller infra/helm/ai-caller/ -f infra/helm/ai-caller/values.minikube.yaml
+
+global:
+  imageRegistry: ""
+  imageTag: "1.0.0"
+  imagePullPolicy: Never
+  kafkaBootstrapServers: "redpanda-kafka:9092"
+  redisUrl: "redis://redis-master:6379"
+  qdrantUrl: "http://qdrant:6333"
+  vaultAddr: "http://vault:8200"
+
+scheduler:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
+
+dispatcher:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+conversationState:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
+
+# Disabled — auto-restores Google primary mode based on latency metrics,
+# which would fight the manually-set fallback flags. Redis flags are seeded
+# directly by deploy-minikube.sh to lock fallback mode for the whole session.
+trafficController:
+  replicaCount: 0
+
+admissionController:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
+
+stt:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+# CPU mode — tiny model, int8 quantization. Built from Dockerfile.cpu.
+whisper:
+  replicaCount: 1
+  nodeSelector: {}
+  tolerations: []
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+  env:
+    MODEL_SIZE: "tiny"
+    DEVICE: "cpu"
+    COMPUTE_TYPE: "int8"
+
+intentDetection:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+
+rag:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+
+llmOrchestrator:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  env:
+    # Point at Ollama (OpenAI-compatible) instead of the vLLM GPU pod.
+    # Gemini key is intentionally absent from Vault so Gemini always fails
+    # and the orchestrator auto-falls back to this endpoint.
+    VLLM_BASE_URL: "http://ollama:11434"
+    VLLM_MODEL: "tinyllama"
+
+# GPU pod disabled — Ollama handles LLM inference instead (see deploy-minikube.sh).
+vllm:
+  replicaCount: 0
+
+tts:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+# CPU mode — VITS model runs without GPU. Built from Dockerfile.cpu.
+coquiTts:
+  replicaCount: 1
+  nodeSelector: {}
+  tolerations: []
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+
+audioBridge:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "64Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+
+# FreeSWITCH disabled — hostNetwork causes issues in Minikube without real SIP gateway
+freeswitch:
+  replicaCount: 0
